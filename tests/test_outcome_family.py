@@ -91,6 +91,44 @@ def test_minimizing_awr_weights_favor_lower_costs_and_reach_registration(monkeyp
     assert calls == ["minimize"]
 
 
+def test_numerical_validation_in_temperature_ece_and_advantage_weights():
+    from venn.heads.calibration import fit_temperature
+    from venn.heads.family import debiased_ece, ece_interval
+
+    # fit_temperature accepts -inf masks on non-target entries and rejects NaN, +inf, or out-of-range targets.
+    masked = np.array([[2., -1., -np.inf], [-1., 2., -np.inf], [1., 0., -np.inf], [0., 1., -np.inf]])
+    targets = np.array([0, 1, 1, 0])
+    assert fit_temperature(masked, targets) == pytest.approx(fit_temperature(masked[:, :2], targets), rel=1e-6)
+    with pytest.raises(ValueError, match="nonempty"):
+        fit_temperature(np.zeros((0, 2)), np.zeros(0, dtype=int))
+    with pytest.raises(ValueError, match="finite"):
+        fit_temperature(np.array([[np.nan, 0.]]), np.array([0]))
+    with pytest.raises(ValueError, match="finite"):
+        fit_temperature(np.array([[np.inf, 0.]]), np.array([0]))
+    with pytest.raises(ValueError, match="target logits"):
+        fit_temperature(np.array([[-np.inf, 0.]]), np.array([0]))
+    with pytest.raises(ValueError, match="class indices"):
+        fit_temperature(np.array([[1., 0.]]), np.array([2]))
+
+    # debiased_ece / ece_interval reject empty inputs and misaligned groups.
+    with pytest.raises(ValueError, match="nonempty"):
+        debiased_ece(np.zeros((0, 2)), np.zeros(0, dtype=int))
+    with pytest.raises(ValueError, match="bins"):
+        debiased_ece(np.array([[0.8, 0.2]]), np.array([0]), bins=0)
+    with pytest.raises(ValueError, match="groups"):
+        ece_interval(np.array([[0.8, 0.2], [0.3, 0.7]]), np.array([0, 1]), groups=["only-one"])
+
+    # advantage_weights rejects non-finite inputs, invalid clip, and empty train masks; handles extreme spread.
+    with pytest.raises(ValueError, match="finite"):
+        advantage_weights(np.array([np.nan, 1.]), np.zeros(2), np.ones(2, bool))
+    with pytest.raises(ValueError, match="clip"):
+        advantage_weights(np.array([0., 1.]), np.zeros(2), np.ones(2, bool), clip=0.)
+    with pytest.raises(ValueError, match="train_mask"):
+        advantage_weights(np.array([0., 1.]), np.zeros(2), np.zeros(2, bool))
+    w, tau = advantage_weights(np.array([0., 1e200]), np.zeros(2), np.ones(2, bool), clip=20.)
+    assert np.isfinite(w).all() and np.isfinite(tau) and tau > 0
+
+
 def test_small_option_chunks_still_have_all_fitting_slices():
     class Export:
         def export(self):
@@ -210,6 +248,46 @@ def test_family_validation_fails_closed():
     tiny = service.register_store(FaissOutcomeAdapter(small, tag=TAG, query_dtype="float16"))
     with pytest.raises(ValueError, match="at least"):
         service.register_family("tiny", from_store=tiny, options=OPTIONS)
+
+
+def test_export_isolation_warm_start_option_vectors_and_checkpoint_integrity(tmp_path):
+    import torch
+    from venn.heads.outcome import load_family
+
+    # FaissOutcomeAdapter.export() must return copied arrays detached from internal storage.
+    part = {"index": faiss.IndexFlatL2(2), "ids": [0], "outcomes": np.array([1.5], dtype=np.float32)}
+    part["index"].add(np.array([[1., 0.]], dtype=np.float32))
+    tag2 = VectorTag("experimental:export-test", "0" * 40, "test-2", 2, ("image",))
+    adapter2 = FaissOutcomeAdapter({"a": part}, tag=tag2)
+    vecs, outs = adapter2.export()["a"]
+    outs[0] = 999.
+    assert part["outcomes"][0] == pytest.approx(1.5)
+
+    # warm_start must reject changed option_vectors even when the shape matches.
+    adapter, _ = toy_store(np.random.default_rng(11))
+    service = OutcomeService(head_device="cpu")
+    store = service.register_store(adapter)
+    opt_a = np.eye(len(OPTIONS), dtype=np.float32)
+    opt_b = np.roll(opt_a, 1, axis=1)
+    service.register_family("base", from_store=store, options=OPTIONS, option_vectors=opt_a, rank=2,
+                            fit={"max_epochs": 1, "batch": 128})
+    with pytest.raises(ValueError, match="warm_start"):
+        service.register_family("changed", from_store=store, options=OPTIONS, option_vectors=opt_b, rank=2,
+                                warm_start="base", fit={"max_epochs": 1, "batch": 128})
+
+    # Tampered or non-finite outcome family checkpoints must be rejected on load.
+    path = tmp_path / "base.pt"
+    service.save_family("base", path)
+    payload = torch.load(path, map_location="cpu", weights_only=True)
+    payload["state_dict"]["bias"] = payload["state_dict"]["bias"] + 1.0
+    torch.save(payload, path)
+    with pytest.raises(ValueError, match="checksum"):
+        load_family(path)
+    payload["state_dict"]["bias"] = torch.tensor(float("nan"))
+    payload.pop("sha256", None)
+    torch.save(payload, path)
+    with pytest.raises(ValueError, match="finite"):
+        load_family(path)
 
 
 @pytest.mark.parametrize("forced_action", [0, 1])
