@@ -336,3 +336,15 @@ def test_mixed_state_keys_are_rejected(client, state):
     with pytest.raises(ContractError) as error:
         client.app.state.service.decide({"state": state, "questions": {"q": {"type": "Choice", "options": ["a", "b"]}}})
     assert error.value.code == "state_shape"
+
+
+def test_nearest_reference_rejects_reserved_none_outcome_label(client):
+    vectors = np.eye(2, 768, dtype=np.float32).tolist()
+    handle = client.post("/indexes", json={"vectors": vectors, "ids": ["a", "b"], "outcomes": ["none", "east"]}).json()["index_ref"]
+    response = client.post("/api/alpha/decisions", json={
+        "model": "venn-1",
+        "state": {"vector": vectors[0]},
+        "questions": {"q": {"type": "nearest_reference", "store": handle}},
+    })
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "nearest_labels"
