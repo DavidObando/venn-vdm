@@ -33,7 +33,7 @@ from venn.reader import MODEL_ID, REVISION, cache_key
 from venn.index.apply import PreparedQuestion
 from venn.index.shift import population_shift
 from venn.heads.abstention import CosineAbstention
-from venn.heads.calibration import fit_temperature
+from venn.heads.calibration import fit_temperature, scaled_softmax
 from venn.heads.family import ContextAbstention, FamilyScorer, FamilyQuestion, fit_family
 from venn.heads.linear_choice import LinearChoiceHead, fit_linear_family
 from venn.heads import regression
@@ -497,7 +497,7 @@ class DecisionService:
 
         Returns the temperature; raises ``ContractError`` for wrong sizes, nonfinite logits or bad labels.
         """
-        values, labels = np.asarray(logits, dtype=np.float32), np.asarray(targets)
+        values, labels = np.asarray(logits, dtype=np.float64), np.asarray(targets)
         if values.ndim != 2 or not 200 <= len(values) <= 10000 or len(labels) != len(values):
             raise ContractError("calibration_size", "Register 200..10000 labeled logits")
         if not np.isfinite(values).all() or labels.ndim != 1 or not np.all(labels == labels.astype(int)) or not np.all((labels >= 0) & (labels < values.shape[1])):
@@ -1143,10 +1143,14 @@ class DecisionService:
             if entry is None:
                 state_vector = F.normalize(state_vector, dim=-1)
                 logits = prepared.logits(state_vector[None])[0]
-            p = (logits / temperature).softmax(-1)
             if kind == "Noul":
-                none = torch.sigmoid((logits[-1] - torch.logsumexp(logits[:-1], 0)) / temperature)
-                p = torch.cat([(logits[:-1] / self.generic).softmax(0) * (1 - none), none[None]])
+                # Keep logsumexp's correction separate from the common option offset.
+                shifted = logits.double() - logits[:-1].max().double()
+                log_odds = (shifted[-1] - torch.logsumexp(shifted[:-1], 0)) / temperature
+                options = scaled_softmax(logits[:-1], self.generic) * torch.sigmoid(-log_odds)
+                p = torch.cat([options, torch.sigmoid(log_odds).to(logits.dtype)[None]])
+            else:
+                p = scaled_softmax(logits, temperature)
             answer = self.answer(p, labels, calibrated, threshold)
             if kind == "Score":
                 scores = question.get("scores", list(range(len(labels))))

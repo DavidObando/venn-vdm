@@ -363,6 +363,12 @@ Later questions of that type that name `family` use it in place of the generic
 temperature. `DELETE /calibrations/{family}?type=Choice` removes it. A stored
 temperature does not mark answers `calibrated`.
 
+Temperature fitting and scoring use differences between logits in each row.
+Adding the same offset to all entries should not change the decision. Supply
+logits at sufficient precision: differences lost before registration cannot
+be recovered. Native Noul compares the `none` logit to the combined option
+mass, so at temperature 1 three equal logits give `none` probability 1/3.
+
 ## Errors and operational limits
 
 Contract failures return HTTP 422 by default; missing handles use 404. Error
