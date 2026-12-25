@@ -6,12 +6,14 @@ import numpy as np
 
 
 def mean(values):
-    with np.errstate(over="ignore", invalid="ignore"):
-        result = float(values.mean())
-    if math.isfinite(result):
-        return result
-    scale = np.abs(values).max()
-    return float((values / scale).mean() * scale)
+    # Keep small contributions between cancelling rewards. fsum can still overflow
+    # on a same-sign prefix, so retry with enough binary headroom for every term.
+    count = len(values)
+    try:
+        return math.fsum(values) / count
+    except OverflowError:
+        shift = (count - 1).bit_length()
+        return math.fsum(np.ldexp(values, -shift)) / math.ldexp(count, -shift)
 
 
 def spread(values):

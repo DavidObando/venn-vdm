@@ -396,7 +396,12 @@ each case by `exp(sign * (outcome - baseline) / tau)`, where `sign` is +1 for
 outcome of the state's nearest cases across all options, `tau` the spread of
 training outcomes (population standard deviation, falling back to 1 for zero
 spread), and weights clipped at 20, so cases that turned out well
-count for more. The store must hold at least 320 cases (five 64-case chunks);
+count for more. Live option means, compiled policy labels and pooled baselines
+use compensated summation so small signed rewards survive cancellation.
+When calling `advantage_weights` with a custom clip, the resulting weights
+must still fit in float32.
+
+The store must hold at least 320 cases (five 64-case chunks);
 smaller stores are rejected. Within each option, cases are cut into chunks of
 64 in insertion order, and whole chunks are assigned at random (seeded) to
 training, early stopping and a held-out report in proportions of about

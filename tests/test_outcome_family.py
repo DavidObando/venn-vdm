@@ -102,6 +102,11 @@ def test_advantage_weights_preserve_scale_for_extreme_finite_values(scale):
     assert tau == 1.
 
 
+def test_advantage_weights_reject_overflow_on_float32_conversion():
+    with pytest.raises(ValueError, match="float32"):
+        advantage_weights([1., 1.], [-100., 0.], np.ones(2, bool), clip=1e100)
+
+
 def test_numerical_validation_in_temperature_ece_and_advantage_weights():
     from venn.heads.calibration import fit_temperature
     from venn.heads.family import debiased_ece, ece_interval
