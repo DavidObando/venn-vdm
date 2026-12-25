@@ -394,7 +394,8 @@ the store's policy. `awr` imitates the option that was actually taken, weighting
 each case by `exp(sign * (outcome - baseline) / tau)`, where `sign` is +1 for
 `maximize` and -1 for `minimize`, with the baseline the mean
 outcome of the state's nearest cases across all options, `tau` the spread of
-training outcomes, and weights clipped at 20, so cases that turned out well
+training outcomes (population standard deviation, falling back to 1 for zero
+spread), and weights clipped at 20, so cases that turned out well
 count for more. The store must hold at least 320 cases (five 64-case chunks);
 smaller stores are rejected. Within each option, cases are cut into chunks of
 64 in insertion order, and whole chunks are assigned at random (seeded) to

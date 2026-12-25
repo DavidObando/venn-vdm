@@ -22,6 +22,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from venn import _outcome_stats
 from venn.heads.optimizers import build_outcome_optimizers
 
 CHUNK = 64  # insertion-order cases per split unit, so neighbouring cases share a slice
@@ -137,11 +138,16 @@ def advantage_weights(outcomes, baseline, train_mask, clip=20., *, goal="maximiz
     selected = outcomes[train_mask]
     if len(selected) == 0:
         raise ValueError("train_mask must select at least one outcome")
-    tau = float(np.std(selected))
-    if not math.isfinite(tau) or tau == 0.:
-        tau = 1.
+    tau = _outcome_stats.spread(selected) or 1.
     sign = 1. if goal == "maximize" else -1.
-    exponent = np.minimum(sign * (outcomes - baseline) / tau, math.log(clip))
+    with np.errstate(over="ignore"):
+        delta = outcomes - baseline
+        advantage = delta / tau
+        # Only divide first for opposite-sign extremes whose difference did not fit.
+        overflow = np.isinf(delta)
+        if overflow.any():
+            advantage[overflow] = outcomes[overflow] / tau - baseline[overflow] / tau
+    exponent = np.minimum(sign * advantage, math.log(clip))
     return np.exp(exponent).astype(np.float32), tau
 
 
