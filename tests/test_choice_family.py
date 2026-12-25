@@ -44,6 +44,34 @@ def examples(rows, labels, groups=None):
             for i, (r, l) in enumerate(zip(rows, labels))]
 
 
+@pytest.mark.parametrize("p, targets", [
+    ([[np.nan, 0.]], [0]),
+    ([[1.1, -.1]], [0]),
+    ([[.8, .2]], [2]),
+    ([[.8, .2]], [-1]),
+    ([[.8, .2], [.1, .9]], [[0], [1]]),
+])
+def test_ece_rejects_invalid_probabilities_and_targets(p, targets):
+    from venn.heads.family import debiased_ece, ece_interval
+
+    with pytest.raises(ValueError):
+        debiased_ece(p, targets)
+    with pytest.raises(ValueError):
+        ece_interval(p, targets, repeats=2)
+
+
+def test_ece_bootstrap_validates_repeats_and_group_shape():
+    from venn.heads.family import ece_interval
+
+    p = [[.8, .2], [.1, .9]]
+    with pytest.raises(ValueError, match="repeats"):
+        ece_interval(p, [0, 1], repeats=0)
+    with pytest.raises(ValueError, match="groups"):
+        ece_interval(p, [0, 1], groups=[["a", "b"], ["c", "d"]], repeats=2)
+    with pytest.raises(ValueError, match="groups"):
+        ece_interval(p, [0, 1], groups=[0., np.nan], repeats=2)
+
+
 def test_trains_on_every_row_by_default_and_chooses_settings_by_cross_validation(tmp_path):
     rows, labels, _, options, question = data()
     service = service_for(tmp_path)

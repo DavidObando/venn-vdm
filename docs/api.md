@@ -316,6 +316,11 @@ option vectors. Fitting performs synchronous CPU work, so allow a longer client
 timeout for larger tasks. See [the executable family example](../examples/registered_family.py)
 for fitting, response inspection and save/reload verification.
 
+For direct calls to `debiased_ece` and `ece_interval`, supply a nonempty
+matrix of finite probabilities in `[0, 1]` and one integer class index per
+row. Bootstrap intervals need a positive repeat count and, when grouping,
+a one-dimensional array of group identifiers aligned with the rows.
+
 Families persist under `VENN_HOME/registry/families` by default. They are loaded
 on service startup and checked against the profile. `DELETE /families/{name}`
 removes a registration. Protect this application state and back it up as needed.
