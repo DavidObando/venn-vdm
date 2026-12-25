@@ -68,10 +68,11 @@ def test_custom_text_readers_do_not_share_the_default_cache(tmp_path, monkeypatc
 
 def test_custom_reader_can_return_a_shared_read_only_buffer(tmp_path):
     fake_assets(tmp_path / "assets")
-    raw = np.broadcast_to(2., (1, 768))
+    # Share one read-only row whose normalization is exact on every BLAS backend.
+    raw = np.broadcast_to(2. * np.eye(1, 768), (2, 768))
     service = DecisionService(lambda texts: raw, model_dir=tmp_path / "assets", cache_path=tmp_path / "cache",
                               registry_path=tmp_path / "registry.json")
-    assert np.linalg.norm(service.embed(["ticket"])[0]) == pytest.approx(1.)
+    np.testing.assert_array_equal(service.embed(["first", "second"]), raw / 2.)
 
 
 def test_bulk_matches_single_and_batches_only_misses(tmp_path):
