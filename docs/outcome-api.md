@@ -402,8 +402,10 @@ training, early stopping and a held-out report in proportions of about
 60/20/20, so neighbouring cases stay in the same slice. If small per-option
 partitions round away a slice, their intact chunks are assigned together to
 keep all three slices nonempty. Fitting rejects an empty required slice.
-The summary returns the parameter count,
-case count, fitting losses and held-out agreement.
+The summary returns the parameter count, case count, fitting losses and held-out
+agreement. Registration copies `option_vectors` and returns an independent
+report. Reusing the input array or editing the summary does not change the
+registered family or a later checkpoint.
 
 The adapter must implement `export()`, which `FaissOutcomeAdapter` does.
 `save_family` writes the head, options, option vectors, tag and report to one
