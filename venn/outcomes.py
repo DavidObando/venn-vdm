@@ -1,5 +1,6 @@
 """Decisions from fresh app-owned cases, and small heads compiled from them."""
 
+import copy
 import time
 import uuid
 
@@ -82,7 +83,7 @@ class OutcomeService:
         options = list(options)
         if option_vectors is None:
             option_vectors = np.eye(len(options), dtype=np.float32)
-        option_vectors = np.asarray(option_vectors, dtype=np.float32)
+        option_vectors = np.array(option_vectors, dtype=np.float32, copy=True)
         if option_vectors.shape[0] != len(options) or option_vectors.ndim != 2 or not np.isfinite(option_vectors).all():
             raise ValueError("Provide one finite option vector per option")
         warm = None
@@ -115,7 +116,7 @@ class OutcomeService:
                   "memory_question": {"k": k, "exact_match": exact_match, "unsupported_value": unsupported_value}}
         self.families[name] = family
         return {"name": name, "sha256": family["sha256"], "objective": objective, "parameters": report["parameters"],
-                "cases": report["records"]["total"], "seconds": time.perf_counter() - started, "report": report}
+                "cases": report["records"]["total"], "seconds": time.perf_counter() - started, "report": copy.deepcopy(report)}
 
     def save_family(self, name, path):
         """Write a registered family to ``path`` (a ``.pt`` file) and return its ``sha256``."""

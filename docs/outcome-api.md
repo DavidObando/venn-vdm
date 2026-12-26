@@ -118,7 +118,10 @@ mapping (SHA256 of a float16 key to a row) to prefer that case over averaging
 nearby cases. This reproduces episodic control's exact-state convention; it is
 not the default k-neighbor estimator. The app supplies already-merged maximum
 returns and updates its live outcomes list. It must use float16 query keys for
-this convention. Other backends reject this option rather than approximate it.
+this convention. FAISS rejects queries that become nonfinite in the configured
+query dtype. Leave `query_dtype="float32"` and `exact_match` off for values
+outside the float16 range. Other backends reject the exact-key option rather
+than approximate it.
 
 ## Tags and image batches
 
@@ -402,8 +405,10 @@ training, early stopping and a held-out report in proportions of about
 60/20/20, so neighbouring cases stay in the same slice. If small per-option
 partitions round away a slice, their intact chunks are assigned together to
 keep all three slices nonempty. Fitting rejects an empty required slice.
-The summary returns the parameter count,
-case count, fitting losses and held-out agreement.
+The summary returns the parameter count, case count, fitting losses and held-out
+agreement. Registration copies `option_vectors` and returns an independent
+report. Reusing the input array or editing the summary does not change the
+registered family or a later checkpoint.
 
 The adapter must implement `export()`, which `FaissOutcomeAdapter` does.
 `save_family` writes the head, options, option vectors, tag and report to one
