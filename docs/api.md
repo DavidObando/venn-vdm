@@ -320,6 +320,13 @@ Families persist under `VENN_HOME/registry/families` by default. They are loaded
 on service startup and checked against the profile. `DELETE /families/{name}`
 removes a registration. Protect this application state and back it up as needed.
 Custom registries and caches can be passed to the Python `DecisionService`.
+When you supply an `embed` callable, it must produce vectors compatible with the
+pinned head. By default its text results are cached only within that service
+(up to 4,096 entries). Passing an explicit `cache_path` opts into persistent
+replay; only share that path across compatible readers. The built-in reader
+still reuses its persistent cache. If an older version used
+a custom callable with that same cache, use a fresh `cache_path` for the pinned
+reader: existing rows do not identify which callable wrote them.
 A family existing or an ordinal capability flag does not certify its quality.
 
 A regression family is registered with the same route and
