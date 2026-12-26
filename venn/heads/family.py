@@ -8,7 +8,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from venn.heads.calibration import fit_temperature, probabilities
+from venn.heads.calibration import fit_temperature, probabilities, scaled_softmax
 from venn.index.prewarm import prewarm
 
 
@@ -263,7 +263,7 @@ class FamilyQuestion:
             outputs = []
             for start in range(offset, min(offset + batch_size, len(vectors)), 128):
                 states = torch.as_tensor(vectors[start:min(start + 128, offset + batch_size)]).float()
-                outputs.append((self.logits(states) / temperature).softmax(-1))
+                outputs.append(scaled_softmax(self.logits(states), temperature))
             yield offset, torch.cat(outputs)
 
 

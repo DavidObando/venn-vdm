@@ -250,6 +250,24 @@ def test_family_validation_fails_closed():
         service.register_family("tiny", from_store=tiny, options=OPTIONS)
 
 
+def test_registration_owns_option_vectors_and_report(tmp_path):
+    adapter, centres = toy_store(np.random.default_rng(1))
+    service = OutcomeService(head_device="cpu")
+    vectors = np.eye(len(OPTIONS), dtype=np.float32)
+    summary = service.register_family("policy", from_store=service.register_store(adapter), options=OPTIONS,
+                                      option_vectors=vectors, fit={"max_epochs": 1})
+    scores = service.head_values("policy", centres).copy()
+    vectors[:] = 0
+    summary["report"]["labels"]["objective"] = "edited"
+    np.testing.assert_array_equal(service.head_values("policy", centres), scores)
+
+    service.save_family("policy", tmp_path / "policy.pt")
+    fresh = OutcomeService(head_device="cpu")
+    fresh.load_family("policy", tmp_path / "policy.pt")
+    np.testing.assert_array_equal(fresh.head_values("policy", centres), scores)
+    assert fresh.families["policy"]["report"]["labels"]["objective"] == "awr"
+
+
 def test_export_isolation_warm_start_option_vectors_and_checkpoint_integrity(tmp_path):
     import torch
     from venn.heads.outcome import load_family

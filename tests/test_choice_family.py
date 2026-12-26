@@ -349,6 +349,39 @@ def test_family_weights_path_confinement_and_corrupt_manifest_recovery(tmp_path)
     assert service_for(tmp_path).families["f"]["weights"] == replacement2["weights"]
 
 
+def test_temperature_fit_preserves_row_offsets_and_masks(tmp_path):
+    from venn.heads.calibration import fit_temperature
+
+    targets = np.tile([0, 0, 0, 1], 50)
+    logits = np.tile([2., 0.], (len(targets), 1))
+    shifted = logits + np.where(targets[:, None] == 0, 1e16, -1e16)
+    masked = np.column_stack((shifted, np.full(len(targets), -np.inf)))
+    expected = fit_temperature(logits, targets)
+    assert expected == pytest.approx(2 / np.log(3), rel=1e-5)
+    assert fit_temperature(masked, targets) == pytest.approx(expected)
+    assert service_for(tmp_path).register_calibration("shifted", shifted, targets) == pytest.approx(expected)
+
+
+def test_noul_keeps_option_mass_after_a_common_logit_shift(tmp_path, monkeypatch):
+    import torch
+    from venn.index.apply import PreparedQuestion
+
+    service = service_for(tmp_path)
+    a, b = np.eye(2, 768).tolist()
+    question = {"type": "Noul", "instructions_vec": a, "options": [{"label": "a", "vector": a},
+                                                                   {"label": "b", "vector": b}]}
+    request = {"state": a, "questions": {"q": question}}
+    logits = torch.full((1, 3), 1e8)
+    monkeypatch.setattr(PreparedQuestion, "logits", lambda self, states: logits)
+    answer = service.decide(request)["answers"]["q"]
+    assert answer["probabilities"]["none"] == pytest.approx(1 / 3)
+    assert answer["answer"] == "in_scope"
+
+    logits[:] = torch.tensor([0., 0., 20.])
+    answer = service.decide(request)["answers"]["q"]
+    assert answer["probabilities"]["a"] == pytest.approx(1 / (2 + np.exp(20)), abs=1e-14)
+
+
 def test_calibrations_atomic_write_and_corrupt_startup_recovery(tmp_path):
     (tmp_path / "registry.json").write_text("{truncated")
     service = service_for(tmp_path)
