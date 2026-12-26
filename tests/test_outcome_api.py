@@ -139,6 +139,20 @@ def test_exact_key_override_is_opt_in_and_does_not_change_default_knn_mean():
     assert exact["options"]["a"]["mean"] == 2 and exact["options"]["a"]["count"] == 1
 
 
+def test_large_float32_queries_never_use_an_overflowed_float16_key():
+    parts = {"a": partition([[100000, 0], [200000, 0]], [1, 2])}
+    parts["a"]["exact_positions"] = {hashlib.sha256(np.array([np.inf, 0], np.float16).tobytes()).digest(): 0}
+    service = OutcomeService()
+    full = service.register_store(FaissOutcomeAdapter(parts, tag=TAG))
+    half = service.register_store(FaissOutcomeAdapter(parts, tag=TAG, query_dtype="float16"))
+    with np.errstate(over="raise"):
+        result = service.decide_batch([state((200000, 0))], question(full, k=1))
+        assert result["results"][0]["answers"]["q"]["options"]["a"]["evidence_ids"] == [1]
+        for exact in (False, True):
+            with pytest.raises(ValueError, match="float16"):
+                service.decide_batch([state((200000, 0))], question(half, exact_match=exact))
+
+
 def test_tags_limits_and_nonfinite_values_fail_closed():
     service = OutcomeService()
     handle = service.register_store(FaissOutcomeAdapter({}, tag=TAG))
